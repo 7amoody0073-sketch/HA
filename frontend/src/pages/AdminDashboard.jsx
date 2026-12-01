@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import api from "@/lib/api";
 import OrdersManager from "@/components/admin/OrdersManager";
 import ProductsManager from "@/components/admin/ProductsManager";
+import CategoriesManager from "@/components/admin/CategoriesManager";
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -99,12 +100,16 @@ export default function AdminDashboard() {
           <TabsList className="mb-6" data-testid="admin-tabs">
             <TabsTrigger value="orders" data-testid="tab-orders">الطلبات</TabsTrigger>
             <TabsTrigger value="products" data-testid="tab-products">المنتجات</TabsTrigger>
+            <TabsTrigger value="categories" data-testid="tab-categories">التصنيفات</TabsTrigger>
           </TabsList>
           <TabsContent value="orders">
             <OrdersManager onChange={loadStats} />
           </TabsContent>
           <TabsContent value="products">
             <ProductsManager onChange={loadStats} />
+          </TabsContent>
+          <TabsContent value="categories">
+            <CategoriesManager />
           </TabsContent>
         </Tabs>
       </main>

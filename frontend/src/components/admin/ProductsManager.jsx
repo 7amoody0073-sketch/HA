@@ -10,7 +10,6 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-const CATEGORIES = ["بقلاوة", "كليجة (زنجباري)", "سمبوسة", "معجنات", "مشروبات", "بارسلات", "أخرى"];
 const EMPTY = { name: "", description: "", price: "", unit: "حبة", category: "معجنات", image: "", available: true, featured: false, options: [] };
 
 export default function ProductsManager({ onChange }) {
@@ -21,11 +20,22 @@ export default function ProductsManager({ onChange }) {
   const [deleting, setDeleting] = useState(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [categories, setCategories] = useState([]);
 
   const load = async () => {
     try {
-      const { data } = await api.get("/admin/products");
-      setProducts(data);
+      const [productsResult, categoriesResult] = await Promise.all([
+        api.get("/admin/products"),
+        api.get("/admin/categories"),
+      ]);
+      setProducts(productsResult.data);
+      setCategories(categoriesResult.data);
+      setForm((current) => ({
+        ...current,
+        category: current.category && categoriesResult.data.some((category) => category.name === current.category)
+          ? current.category
+          : categoriesResult.data[0]?.name || "أخرى",
+      }));
     } catch (e) {
       toast.error(formatApiError(e));
     } finally {
@@ -35,8 +45,8 @@ export default function ProductsManager({ onChange }) {
 
   useEffect(() => { load(); }, []);
 
-  const openNew = () => { setForm(EMPTY); setEditing("new"); };
-  const openEdit = (p) => { setForm({ ...p }); setEditing(p.id); };
+  const openNew = () => { setForm({ ...EMPTY, category: categories[0]?.name || "أخرى" }); setEditing("new"); };
+  const openEdit = (p) => { setForm({ ...p, category: p.category || categories[0]?.name || "أخرى" }); setEditing(p.id); };
 
   const compressImage = async (file) => {
     const source = URL.createObjectURL(file);
@@ -66,7 +76,6 @@ export default function ProductsManager({ onChange }) {
       URL.revokeObjectURL(source);
     }
   };
-
   const uploadImage = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -213,7 +222,7 @@ export default function ProductsManager({ onChange }) {
                 <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
                   <SelectTrigger data-testid="product-category-select"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    {categories.map((category) => <SelectItem key={category.id} value={category.name}>{category.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

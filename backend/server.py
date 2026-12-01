@@ -88,6 +88,9 @@ class OptionIn(BaseModel):
     name: str
     price: float
 
+class CategoryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+
 class ProductIn(BaseModel):
     name: str
     description: str = ""
@@ -133,6 +136,60 @@ async def delete_product(product_id: str, admin: dict = Depends(get_current_admi
     result = await db.products.delete_one({"id": product_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="المنتج غير موجود")
+    return {"ok": True}
+
+# ---------- Categories ----------
+
+@api_router.get("/categories")
+async def list_categories():
+    categories = await db.categories.find({}, {"_id": 0}).sort("sort_order", 1).to_list(500)
+    return categories
+
+@api_router.get("/admin/categories")
+async def admin_list_categories(admin: dict = Depends(get_current_admin)):
+    categories = await db.categories.find({}, {"_id": 0}).sort("sort_order", 1).to_list(500)
+    return categories
+
+@api_router.post("/admin/categories", status_code=201)
+async def create_category(input: CategoryIn, admin: dict = Depends(get_current_admin)):
+    name = input.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="اسم التصنيف مطلوب")
+    existing = await db.categories.find_one({"name": name})
+    if existing:
+        raise HTTPException(status_code=400, detail="هذا التصنيف موجود بالفعل")
+    count = await db.categories.count_documents({})
+    doc = {"id": str(uuid.uuid4()), "name": name, "sort_order": count}
+    await db.categories.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api_router.put("/admin/categories/{category_id}")
+async def update_category(category_id: str, input: CategoryIn, admin: dict = Depends(get_current_admin)):
+    name = input.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="اسم التصنيف مطلوب")
+    old = await db.categories.find_one({"id": category_id}, {"_id": 0})
+    if not old:
+        raise HTTPException(status_code=404, detail="التصنيف غير موجود")
+    duplicate = await db.categories.find_one({"name": name, "id": {"$ne": category_id}})
+    if duplicate:
+        raise HTTPException(status_code=400, detail="هذا التصنيف موجود بالفعل")
+    await db.categories.update_one({"id": category_id}, {"$set": {"name": name}})
+    await db.products.update_many({"category": old["name"]}, {"$set": {"category": name}})
+    return await db.categories.find_one({"id": category_id}, {"_id": 0})
+
+@api_router.delete("/admin/categories/{category_id}")
+async def delete_category(category_id: str, admin: dict = Depends(get_current_admin)):
+    category = await db.categories.find_one({"id": category_id}, {"_id": 0})
+    if not category:
+        raise HTTPException(status_code=404, detail="التصنيف غير موجود")
+    await db.products.update_many({"category": category["name"]}, {"$set": {"category": "أخرى"}})
+    await db.categories.delete_one({"id": category_id})
+    fallback = await db.categories.find_one({"name": "أخرى"})
+    if not fallback:
+        fallback = {"id": str(uuid.uuid4()), "name": "أخرى", "sort_order": await db.categories.count_documents({})}
+        await db.categories.insert_one(fallback)
     return {"ok": True}
 
 # ---------- Orders ----------
@@ -466,13 +523,22 @@ async def seed_products():
         await db.products.insert_many(docs)
         logger.info("Seeded %d products", len(docs))
 
+async def seed_categories():
+    if await db.categories.count_documents({}) == 0:
+        names = list(dict.fromkeys([p["category"] for p in SEED_PRODUCTS] + ["أخرى"]))
+        docs = [{"id": str(uuid.uuid4()), "name": name, "sort_order": index} for index, name in enumerate(names)]
+        await db.categories.insert_many(docs)
+        logger.info("Seeded %d categories", len(docs))
+
 @app.on_event("startup")
 async def startup():
     await db.users.create_index("email", unique=True)
     await db.products.create_index("id", unique=True)
+    await db.categories.create_index("id", unique=True)
     await db.orders.create_index("id", unique=True)
     await seed_admin()
     await seed_products()
+    await seed_categories()
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

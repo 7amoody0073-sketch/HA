@@ -78,6 +78,7 @@ function ProductCard({ p, index }) {
 
 export default function MenuSection() {
   const [products, setProducts] = useState(fallbackProducts);
+  const [managedCategories, setManagedCategories] = useState([]);
   const [category, setCategory] = useState("الكل");
 
   useEffect(() => {
@@ -89,9 +90,17 @@ export default function MenuSection() {
       .catch((error) => {
         console.error("Could not load products from the ordering service; using the local menu.", error);
       });
+    api.get("/categories")
+      .then(({ data }) => {
+        if (Array.isArray(data)) setManagedCategories(data);
+      })
+      .catch(() => {});
   }, []);
 
-  const categories = ["الكل", ...new Set(products.map((product) => product.category).filter(Boolean))];
+  const categories = ["الكل", ...new Set([
+    ...managedCategories.map((item) => item.name),
+    ...products.map((product) => product.category).filter(Boolean),
+  ])];
   const visible = useMemo(() => (category === "الكل" ? products : products.filter((p) => p.category === category)), [products, category]);
 
   return (
